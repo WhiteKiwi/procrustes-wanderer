@@ -10,10 +10,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@0717577d45739eb3c851188b29f50ed6c0b2194e # v2.8.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Cache node modules
         id: node-cache
-        uses: actions/cache@8492260343ad570701412c2f464a5877dc76bace # v2
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         env:
           cache-name: cache-node-modules
         with:
@@ -26,12 +26,18 @@ jobs:
         run: npm install
       - name: Install Git Submodules
         run: npm run submodules:install
-      - name: create env file
-        env:
-          ENVIORNMENT_VARIABLES: ${{ secrets.ENVIORNMENT_VARIABLES }}
-        shell: bash
+      - name: Match the test keyspace to the single local Scylla container
         run: |
-          echo "$ENVIORNMENT_VARIABLES" > .env
+          python3 - <<'PYTHON'
+          from pathlib import Path
+
+          fixture = Path("test/test-env/src/scylla/schema-dump.cql")
+          schema = fixture.read_bytes()
+          original = b"CREATE KEYSPACE kiwi WITH replication = {'class': 'NetworkTopologyStrategy', 'datacenter1': '3'};"
+          if schema.count(original) != 1:
+              raise SystemExit("Unexpected test keyspace definition")
+          fixture.write_bytes(schema.replace(original, original.replace(b"'3'", b"'1'")))
+          PYTHON
       - name: Test
         run: |
           npm test
